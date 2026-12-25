@@ -1,0 +1,68 @@
+#!/bin/sh /etc/rc.common
+# One-time wireless setup. Radios (especially ath10k 5 GHz) can appear late,
+# so this waits for both bands instead of running from uci-defaults.
+
+START=99
+
+start() {
+	[ "$(uci -q get system.@system[0].wrtmax_wifi)" = "1" ] && return 0
+	setup &
+}
+
+radio_by_band() {
+	uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)\.band='$1'\$/\1/p" | head -n1
+}
+
+# radio ssid channel htmode wds
+configure() {
+	local radio="$1" section="wrtmax_$1" old
+
+	for old in $(uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)\.device='$radio'\$/\1/p"); do
+		uci delete "wireless.$old"
+	done
+
+	uci set "wireless.$radio.disabled=0"
+	uci set "wireless.$radio.country=CA"
+	# The driver caps this at the legal / hardware maximum
+	uci set "wireless.$radio.txpower=36"
+	uci set "wireless.$radio.channel=$3"
+	uci set "wireless.$radio.htmode=$4"
+
+	uci set "wireless.$section=wifi-iface"
+	uci set "wireless.$section.device=$radio"
+	uci set "wireless.$section.network=lan"
+	uci set "wireless.$section.mode=ap"
+	uci set "wireless.$section.ssid=$2"
+	uci set "wireless.$section.encryption=none"
+	uci set "wireless.$section.hidden=0"
+	uci set "wireless.$section.disabled=0"
+	if [ "$5" = "1" ]; then
+		uci set "wireless.$section.wds=1"
+	fi
+}
+
+setup() {
+	local tries=0 r2 r5
+
+	while [ "$tries" -lt 60 ]; do
+		wifi config
+		r2=$(radio_by_band 2g)
+		r5=$(radio_by_band 5g)
+		[ -n "$r2" ] && [ -n "$r5" ] && break
+		tries=$((tries + 1))
+		sleep 2
+	done
+
+	[ -n "$r2" ] && configure "$r2" AbduRaheem_2G 6 HT20 0
+	[ -n "$r5" ] && configure "$r5" AbduRaheem_5G 36 VHT40 1
+	uci commit wireless
+	wifi reload
+
+	# Mark as done only if both radios were found; otherwise retry next boot
+	if [ -n "$r2" ] && [ -n "$r5" ]; then
+		uci set system.@system[0].wrtmax_wifi='1'
+		uci commit system
+	else
+		logger -t wrtmax-wifi "missing radio: 2g='$r2' 5g='$r5'"
+	fi
+}

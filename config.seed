@@ -1,0 +1,28 @@
+CONFIG_TARGET_ath79=y
+CONFIG_TARGET_ath79_generic=y
+CONFIG_TARGET_ath79_generic_DEVICE_comfast_cf-wa350=y
+
+# initramfs image is needed for the first installation from stock firmware
+CONFIG_TARGET_ROOTFS_INITRAMFS=y
+
+# Distribution name shown in LuCI, the banner and /etc/openwrt_release
+CONFIG_IMAGEOPT=y
+CONFIG_VERSIONOPT=y
+CONFIG_VERSION_DIST="WrtMax"
+
+# LuCI without the "luci" meta package, which would pull in luci-theme-bootstrap
+CONFIG_PACKAGE_luci-base=y
+CONFIG_PACKAGE_luci-mod-admin-full=y
+CONFIG_PACKAGE_luci-app-firewall=y
+CONFIG_PACKAGE_luci-app-package-manager=y
+CONFIG_PACKAGE_luci-theme-argon=y
+CONFIG_PACKAGE_uhttpd=y
+CONFIG_PACKAGE_uhttpd-mod-ubus=y
+CONFIG_PACKAGE_rpcd-mod-rrdns=y
+# CONFIG_PACKAGE_luci-theme-bootstrap is not set
+
+# No DHCPv6/RA server and no WAN clients
+# CONFIG_PACKAGE_odhcpd-ipv6only is not set
+# CONFIG_PACKAGE_odhcp6c is not set
+# CONFIG_PACKAGE_ppp is not set
+# CONFIG_PACKAGE_ppp-mod-pppoe is not set

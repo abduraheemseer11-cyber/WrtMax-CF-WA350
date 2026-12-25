@@ -1,0 +1,97 @@
+#!/bin/sh
+# WrtMax first boot settings (wireless is handled by /etc/init.d/wrtmax-wifi)
+
+# Do not overwrite user changes after an upgrade that keeps settings
+[ "$(uci -q get system.@system[0].wrtmax_init)" = "1" ] && exit 0
+
+# --- Branding ---
+uci set system.@system[0].hostname='WrtMax'
+
+# --- LuCI: Argon only, English ---
+uci set luci.main.mediaurlbase='/luci-static/argon'
+uci set luci.main.lang='en'
+for t in Bootstrap BootstrapDark BootstrapLight Material OpenWrt OpenWrt2020; do
+	uci -q delete "luci.themes.$t"
+done
+uci set luci.themes.Argon='/luci-static/argon'
+
+# --- Network: LAN only ---
+uci -q delete network.wan
+uci -q delete network.wan6
+
+# Bridge the second Ethernet port into LAN so both ports reach the device
+i=0
+while uci -q get "network.@device[$i]" >/dev/null; do
+	if [ "$(uci -q get "network.@device[$i].name")" = "br-lan" ]; then
+		uci -q del_list "network.@device[$i].ports=wan"
+		uci add_list "network.@device[$i].ports=wan"
+		break
+	fi
+	i=$((i + 1))
+done
+
+uci set network.lan.proto='static'
+uci -q delete network.lan.ipaddr
+uci set network.lan.ipaddr='192.168.1.20'
+uci set network.lan.netmask='255.255.255.0'
+uci -q delete network.lan.ip6assign
+# Optional, for internet access from the device itself (NTP, packages):
+# uci set network.lan.gateway='192.168.1.1'
+# uci add_list network.lan.dns='192.168.1.1'
+
+# --- DHCPv4 / DHCPv6 / RA off ---
+uci -q delete dhcp.wan
+uci set dhcp.lan=dhcp
+uci set dhcp.lan.interface='lan'
+uci set dhcp.lan.ignore='1'
+uci set dhcp.lan.dhcpv4='disabled'
+uci set dhcp.lan.dhcpv6='disabled'
+uci set dhcp.lan.ra='disabled'
+uci -q delete dhcp.lan.ra_flags
+
+# --- Firewall: only TCP 22 and 80 reach the device ---
+for type in rule redirect forwarding zone; do
+	while uci -q delete "firewall.@$type[0]"; do :; done
+done
+
+uci set firewall.lan=zone
+uci set firewall.lan.name='lan'
+uci add_list firewall.lan.network='lan'
+uci set firewall.lan.input='REJECT'
+uci set firewall.lan.output='ACCEPT'
+uci set firewall.lan.forward='REJECT'
+
+add_tcp_rule() {
+	uci set "firewall.$1=rule"
+	uci set "firewall.$1.name=$1"
+	uci set "firewall.$1.src=lan"
+	uci set "firewall.$1.proto=tcp"
+	uci set "firewall.$1.dest_port=$2"
+	uci set "firewall.$1.target=ACCEPT"
+}
+add_tcp_rule allow_ssh 22
+add_tcp_rule allow_http 80
+
+# Ping is not a port; kept for troubleshooting
+uci set firewall.allow_ping=rule
+uci set firewall.allow_ping.name='allow_ping'
+uci set firewall.allow_ping.src='lan'
+uci set firewall.allow_ping.proto='icmp'
+uci add_list firewall.allow_ping.icmp_type='echo-request'
+uci set firewall.allow_ping.target='ACCEPT'
+
+# --- root: no password, SSH login allowed ---
+passwd -d root >/dev/null 2>&1
+uci set dropbear.@dropbear[0].Port='22'
+uci set dropbear.@dropbear[0].PasswordAuth='1'
+uci set dropbear.@dropbear[0].RootPasswordAuth='1'
+uci set dropbear.@dropbear[0].RootLogin='1'
+
+# --- Web server: HTTP only ---
+uci -q delete uhttpd.main.listen_https
+uci set uhttpd.main.redirect_https='0'
+
+uci set system.@system[0].wrtmax_init='1'
+uci commit
+
+exit 0
