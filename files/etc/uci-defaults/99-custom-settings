@@ -19,17 +19,6 @@ uci set luci.themes.Argon='/luci-static/argon'
 uci -q delete network.wan
 uci -q delete network.wan6
 
-# Bridge the second Ethernet port into LAN so both ports reach the device
-i=0
-while uci -q get "network.@device[$i]" >/dev/null; do
-	if [ "$(uci -q get "network.@device[$i].name")" = "br-lan" ]; then
-		uci -q del_list "network.@device[$i].ports=wan"
-		uci add_list "network.@device[$i].ports=wan"
-		break
-	fi
-	i=$((i + 1))
-done
-
 uci set network.lan.proto='static'
 uci -q delete network.lan.ipaddr
 uci set network.lan.ipaddr='192.168.1.20'
